@@ -331,6 +331,33 @@ try {
     body: JSON.stringify(payload),
   }), env);
 
+  const mcpModernCall = (payload) => {
+    const params = payload.params || {};
+    const name = typeof params.name === 'string' ? params.name : undefined;
+    return worker.fetch(request('/mcp', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+        'MCP-Protocol-Version': '2026-07-28',
+        'Mcp-Method': payload.method,
+        ...(name ? { 'Mcp-Name': name } : {}),
+      },
+      body: JSON.stringify({
+        ...payload,
+        params: {
+          ...params,
+          _meta: {
+            'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+            'io.modelcontextprotocol/clientInfo': { name: 'tekvix-smoke-test', version: '1.0.0' },
+            'io.modelcontextprotocol/clientCapabilities': {},
+            ...(params._meta || {}),
+          },
+        },
+      }),
+    }), env);
+  };
+
   const mcpInitialize = await mcpCall({
     jsonrpc: '2.0',
     id: 1,
@@ -467,6 +494,88 @@ try {
   const mcpUnknownToolData = await readJson(mcpUnknownTool);
   assert.equal(mcpUnknownTool.status, 200);
   assert.equal(mcpUnknownToolData.error.code, -32602, 'Unknown MCP tool names should return a JSON-RPC invalid-params error.');
+
+  // Current 2026-07-28 MCP stateless discovery and HTTP metadata checks.
+  const mcpDiscover = await mcpModernCall({
+    jsonrpc: '2.0',
+    id: 'discover-1',
+    method: 'server/discover',
+    params: {},
+  });
+  const mcpDiscoverData = await readJson(mcpDiscover);
+  assert.equal(mcpDiscover.status, 200);
+  assert.deepEqual(mcpDiscoverData.result.supportedVersions, ['2026-07-28', '2025-03-26']);
+  assert.equal(mcpDiscoverData.result._meta['io.modelcontextprotocol/serverInfo'].name, 'tekvix-ai');
+
+  const modernList = await mcpModernCall({ jsonrpc: '2.0', id: 20, method: 'tools/list', params: {} });
+  const modernListData = await readJson(modernList);
+  assert.equal(modernList.status, 200);
+  assert.equal(modernListData.result.resultType, 'complete');
+  assert.equal(modernListData.result.cacheScope, 'public');
+  assert.ok(modernListData.result.ttlMs > 0);
+  assert.equal(modernListData.result.tools.length, 5);
+
+  const modernToolCall = await mcpModernCall({
+    jsonrpc: '2.0',
+    id: 21,
+    method: 'tools/call',
+    params: { name: 'tekvix_list_services', arguments: {} },
+  });
+  const modernToolCallData = await readJson(modernToolCall);
+  assert.equal(modernToolCall.status, 200);
+  assert.equal(modernToolCallData.result.resultType, 'complete');
+  assert.equal(modernToolCallData.result.structuredContent.services.length, 11);
+
+  const badVersionHeader = await worker.fetch(request('/mcp', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      accept: 'application/json, text/event-stream',
+      'MCP-Protocol-Version': '2026-07-28',
+      'Mcp-Method': 'tools/list',
+    },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 22,
+      method: 'tools/list',
+      params: { _meta: { 'io.modelcontextprotocol/protocolVersion': '2025-03-26' } },
+    }),
+  }), env);
+  assert.equal(badVersionHeader.status, 400);
+  assert.equal((await readJson(badVersionHeader)).error.code, -32020);
+
+  const badToolNameHeader = await worker.fetch(request('/mcp', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      accept: 'application/json, text/event-stream',
+      'MCP-Protocol-Version': '2026-07-28',
+      'Mcp-Method': 'tools/call',
+      'Mcp-Name': 'wrong_tool_name',
+    },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 23,
+      method: 'tools/call',
+      params: {
+        name: 'tekvix_list_services',
+        arguments: {},
+        _meta: { 'io.modelcontextprotocol/protocolVersion': '2026-07-28' },
+      },
+    }),
+  }), env);
+  assert.equal(badToolNameHeader.status, 400);
+  assert.equal((await readJson(badToolNameHeader)).error.code, -32020);
+
+  const forbiddenOrigin = await worker.fetch(request('/mcp', {
+    method: 'POST',
+    headers: {
+      origin: 'https://evil.example',
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 24, method: 'tools/list', params: {} }),
+  }), env);
+  assert.equal(forbiddenOrigin.status, 403);
 
   const mcpGet = await worker.fetch(request('/mcp', { method: 'GET' }), env);
   assert.equal(mcpGet.status, 405, 'MCP endpoint should use Streamable HTTP POST, not legacy GET/SSE.');
