@@ -28,10 +28,13 @@
 
   <section class="card">
     <h2>What the connector can do</h2>
-    <p>The current public version exposes two read-only tools. It does not submit customer requests, access private accounts, track orders, or start generation.</p>
+    <p>The current public version exposes two read-only catalogue tools and three safe navigation tools. Navigation tools can open public pages, the request form with a service preselected, or the tracking form with a code filled in. They do not submit forms, access private accounts, return private order data, or start generation.</p>
     <div class="grid">
       <div class="tool"><strong><code>tekvix_list_services</code></strong><span>Lists public TEKVIX services and short descriptions.</span></div>
       <div class="tool"><strong><code>tekvix_get_service_details</code></strong><span>Returns public details for one service ID.</span></div>
+      <div class="tool"><strong><code>tekvix_open_page</code></strong><span>Returns an approved public page link for the user's browser.</span></div>
+      <div class="tool"><strong><code>tekvix_open_request_form</code></strong><span>Opens the website request form with the selected service, without submitting it.</span></div>
+      <div class="tool"><strong><code>tekvix_open_tracking_form</code></strong><span>Opens the tracking form with a supplied request code.</span></div>
     </div>
   </section>
 
@@ -61,7 +64,7 @@
 
   <section class="card">
     <h2>Security and privacy</h2>
-    <p>The current public connector only returns public catalogue information. Customer request submission, order tracking, account access, and generation tools are withheld until secure OAuth authentication and TEKVIX owner-approved access controls have been implemented and tested.</p>
+    <p>The current public connector returns public catalogue information and safe links to public website forms. It does not submit customer requests, return private order data, access private accounts, or start generation. Private actions remain withheld until secure OAuth authentication and TEKVIX owner-approved access controls have been implemented and tested.</p>
     <p>Read the <a href="/privacy-policy.html">TEKVIX Connector Privacy Policy</a>.</p>
   </section>
 
