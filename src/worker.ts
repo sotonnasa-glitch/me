@@ -935,6 +935,15 @@ const MCP_TOOLS = [
   },
 ] as const;
 
+// Until OAuth and owner-approved customer access are implemented, expose only
+// the public, read-only catalogue tools to unauthenticated directory users.
+// Request submission and tracking remain intentionally unavailable over MCP.
+const MCP_PUBLIC_TOOL_NAMES = new Set<string>([
+  'tekvix_list_services',
+  'tekvix_get_service_details',
+]);
+const MCP_PUBLIC_TOOLS = MCP_TOOLS.filter((tool) => MCP_PUBLIC_TOOL_NAMES.has(tool.name));
+
 function mcpJson(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
     status,
@@ -1103,7 +1112,7 @@ async function handleMcp(request: Request, env: Env): Promise<Response> {
         protocolVersion: MCP_PROTOCOL_VERSION,
         capabilities: { tools: {} },
         serverInfo: { name: 'tekvix-ai', version: '0.1.0' },
-        instructions: 'TEKVIX exposes its public service catalogue, service details, initial service requests, and privacy-safe request tracking. Personal accounts, wallet balances, paid generation, and private user data are not exposed by this initial version.',
+        instructions: 'TEKVIX currently exposes only its public, read-only service catalogue and service details. Customer request submission, request tracking, account access, and generation tools are withheld until OAuth authentication and owner-approved access controls are implemented and tested. No wallet, credits, or payment features are part of this release.',
       },
     });
   }
@@ -1116,7 +1125,7 @@ async function handleMcp(request: Request, env: Env): Promise<Response> {
     return mcpJson({
       jsonrpc: '2.0',
       id,
-      result: { tools: MCP_TOOLS },
+      result: { tools: MCP_PUBLIC_TOOLS },
     });
   }
 
@@ -1125,7 +1134,7 @@ async function handleMcp(request: Request, env: Env): Promise<Response> {
     const args = params.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments)
       ? params.arguments as Record<string, unknown>
       : {};
-    const tool = MCP_TOOLS.find((item) => item.name === name);
+    const tool = MCP_PUBLIC_TOOLS.find((item) => item.name === name);
     if (!tool) return mcpRpcError(id, -32602, 'Unknown tool name.');
     const result = await callTekvixMcpTool(request, env, name, args);
     return mcpJson({ jsonrpc: '2.0', id, result });
