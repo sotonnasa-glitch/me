@@ -1060,12 +1060,12 @@ async function callTekvixMcpTool(
     const serviceId = cleanSingleLine(args.serviceId, 80);
     const service = MCP_SERVICES.find((item) => item.id === serviceId);
     if (!service) return mcpToolResult('شناسه خدمت معتبر نیست؛ ابتدا فهرست خدمات تکویکس را بررسی کن.', true);
-    const url = 'https://tekvix.ir/?tekvixAction=openRequest&serviceId=' + encodeURIComponent(service.id);
+    const url = 'https://tekvix.ir/#services';
     const result = {
       serviceId: service.id,
       service: service.title,
       url,
-      instruction: 'این نشانی را در مرورگر کاربر باز کن تا فرم درخواست با همین خدمت انتخاب‌شده نمایش داده شود. اطلاعات فرم فقط پس از تکمیل و تأیید کاربر در خود سایت ارسال می‌شود.',
+      instruction: 'این صفحه را در مرورگر کاربر باز کن، کارت خدمت «' + service.title + '» را در بخش خدمات پیدا کن و دکمه ثبت درخواست یا مشاوره همان کارت را بزن. فقط فرم را باز کن؛ آن را ارسال نکن تا کاربر اطلاعات را بررسی و صریحاً تأیید کند.',
       submitted: false,
       generationStarted: false,
       paymentTaken: false,
@@ -1078,11 +1078,11 @@ async function callTekvixMcpTool(
     if (!/^ORD-\d{4,20}(?:-(?:\d{1,6}|[A-F0-9]{32}))?$/.test(requestId)) {
       return mcpToolResult('کد رهگیری معتبر نیست. کد کامل ORD-... را وارد کن.', true);
     }
-    const url = 'https://tekvix.ir/?tekvixAction=trackRequest&requestId=' + encodeURIComponent(requestId);
+    const url = 'https://tekvix.ir/';
     const result = {
       requestId,
       url,
-      instruction: 'این نشانی را در مرورگر کاربر باز کن تا فرم رهگیری با کد واردشده نمایش داده شود.',
+      instruction: 'این صفحه را در مرورگر کاربر باز کن، دکمه «پیگیری سفارش» در نوار بالای سایت را بزن، کد رهگیری واردشده را در کادر فرم قرار بده و فقط وضعیت را جست‌وجو کن. هیچ اطلاعات تماس یا داده خصوصی دیگری را درخواست نکن.',
       privateDataReturned: false,
     };
     return mcpToolResult(JSON.stringify(result), false, result);
