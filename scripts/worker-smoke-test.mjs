@@ -357,8 +357,8 @@ try {
   assert.equal(mcpListTools.status, 200);
   assert.deepEqual(
     mcpListToolsData.result.tools.map((tool) => tool.name),
-    ['tekvix_list_services', 'tekvix_get_service_details'],
-    'Unauthenticated directory users must see only public read-only tools.',
+    ['tekvix_list_services', 'tekvix_get_service_details', 'tekvix_open_page', 'tekvix_open_request_form', 'tekvix_open_tracking_form'],
+    'Unauthenticated directory users must see only public read-only and navigation tools.',
   );
   for (const tool of mcpListToolsData.result.tools) {
     assert.equal(typeof tool.title, 'string', 'Every directory tool needs a title.');
@@ -386,6 +386,44 @@ try {
   });
   const mcpServiceDetailsData = await readJson(mcpServiceDetails);
   assert.equal(mcpServiceDetailsData.result.structuredContent.id, 'image-creation');
+
+  const mcpOpenPage = await mcpCall({
+    jsonrpc: '2.0',
+    id: 8,
+    method: 'tools/call',
+    params: { name: 'tekvix_open_page', arguments: { page: 'tools' } },
+  });
+  const mcpOpenPageData = await readJson(mcpOpenPage);
+  assert.equal(mcpOpenPageData.result.structuredContent.url, 'https://tekvix.ir/tools');
+
+  const mcpOpenRequest = await mcpCall({
+    jsonrpc: '2.0',
+    id: 9,
+    method: 'tools/call',
+    params: { name: 'tekvix_open_request_form', arguments: { serviceId: 'ai-video' } },
+  });
+  const mcpOpenRequestData = await readJson(mcpOpenRequest);
+  assert.equal(mcpOpenRequestData.result.structuredContent.url, 'https://tekvix.ir/?tekvixAction=openRequest&serviceId=ai-video');
+  assert.equal(mcpOpenRequestData.result.structuredContent.submitted, false);
+  assert.equal(mcpOpenRequestData.result.structuredContent.generationStarted, false);
+
+  const mcpOpenTracking = await mcpCall({
+    jsonrpc: '2.0',
+    id: 10,
+    method: 'tools/call',
+    params: { name: 'tekvix_open_tracking_form', arguments: { requestId: orderId } },
+  });
+  const mcpOpenTrackingData = await readJson(mcpOpenTracking);
+  assert.equal(mcpOpenTrackingData.result.structuredContent.requestId, orderId);
+  assert.ok(mcpOpenTrackingData.result.structuredContent.url.includes('tekvixAction=trackRequest'));
+
+  const mcpInvalidServiceOpen = await mcpCall({
+    jsonrpc: '2.0',
+    id: 11,
+    method: 'tools/call',
+    params: { name: 'tekvix_open_request_form', arguments: { serviceId: 'not-a-service' } },
+  });
+  assert.equal((await readJson(mcpInvalidServiceOpen)).result.isError, true);
 
   // Write and private tracking tools must remain unavailable until OAuth
   // and site-owner approval are enforced by the Worker.
