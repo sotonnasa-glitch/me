@@ -357,8 +357,14 @@ try {
   assert.equal(mcpListTools.status, 200);
   assert.deepEqual(
     mcpListToolsData.result.tools.map((tool) => tool.name),
-    ['tekvix_list_services', 'tekvix_get_service_details', 'tekvix_submit_request', 'tekvix_track_request'],
+    ['tekvix_list_services', 'tekvix_get_service_details'],
+    'Unauthenticated directory users must see only public read-only tools.',
   );
+  for (const tool of mcpListToolsData.result.tools) {
+    assert.equal(typeof tool.title, 'string', 'Every directory tool needs a title.');
+    assert.equal(tool.annotations.readOnlyHint, true, 'Public directory tools must be read-only.');
+    assert.equal(tool.annotations.destructiveHint, false);
+  }
 
   const mcpServicesCall = await mcpCall({
     jsonrpc: '2.0',
@@ -381,6 +387,8 @@ try {
   const mcpServiceDetailsData = await readJson(mcpServiceDetails);
   assert.equal(mcpServiceDetailsData.result.structuredContent.id, 'image-creation');
 
+  // Write and private tracking tools must remain unavailable until OAuth
+  // and site-owner approval are enforced by the Worker.
   const mcpSubmit = await mcpCall({
     jsonrpc: '2.0',
     id: 5,
@@ -391,17 +399,13 @@ try {
         fullName: 'مشتری MCP تست',
         contact: '@tekvix_mcp_test',
         serviceId: 'ai-video',
-        message: 'درخواست آزمایشی اتصال ChatGPT',
+        message: 'درخواست آزمایشی',
       },
     },
   });
   const mcpSubmitData = await readJson(mcpSubmit);
-  const mcpSubmittedRequest = mcpSubmitData.result.structuredContent;
   assert.equal(mcpSubmit.status, 200);
-  assert.match(mcpSubmittedRequest.requestId, /^ORD-\d{4,20}-[A-F0-9]{32}$/);
-  assert.equal(mcpSubmittedRequest.paymentTaken, false);
-  assert.equal(mcpSubmittedRequest.generationStarted, false);
-  assert.equal(mcpSubmittedRequest.status, 'new');
+  assert.equal(mcpSubmitData.error.code, -32602, 'Unauthenticated users must not submit requests.');
 
   const mcpTrack = await mcpCall({
     jsonrpc: '2.0',
@@ -409,14 +413,12 @@ try {
     method: 'tools/call',
     params: {
       name: 'tekvix_track_request',
-      arguments: { requestId: mcpSubmittedRequest.requestId },
+      arguments: { requestId: 'ORD-1700000000123-A1B2C3D4E5F60718293A4B5C6D7E8F90' },
     },
   });
   const mcpTrackData = await readJson(mcpTrack);
   assert.equal(mcpTrack.status, 200);
-  assert.equal(mcpTrackData.result.structuredContent.requestId, mcpSubmittedRequest.requestId);
-  assert.equal(mcpTrackData.result.structuredContent.status, 'new');
-  assert.equal('contact' in mcpTrackData.result.structuredContent, false);
+  assert.equal(mcpTrackData.error.code, -32602, 'Private request tracking must remain unavailable without authentication.');
 
   const mcpUnknownTool = await mcpCall({
     jsonrpc: '2.0',
