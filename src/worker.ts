@@ -1069,7 +1069,7 @@ async function callTekvixMcpTool(
 
   if (name === 'tekvix_open_tracking_form') {
     const requestId = cleanSingleLine(args.requestId, 80).toUpperCase();
-    if (!/^ORD-\\d{4,20}(?:-(?:\\d{1,6}|[A-F0-9]{32}))?$/.test(requestId)) {
+    if (!/^ORD-\d{4,20}(?:-(?:\d{1,6}|[A-F0-9]{32}))?$/.test(requestId)) {
       return mcpToolResult('کد رهگیری معتبر نیست. کد کامل ORD-... را وارد کن.', true);
     }
     const url = 'https://tekvix.ir/?tekvixAction=trackRequest&requestId=' + encodeURIComponent(requestId);
