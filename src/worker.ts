@@ -868,7 +868,8 @@ async function saveCmsContent(env: Env, resource: CmsResource, content: unknown)
 /* TEKVIX ChatGPT App — stateless MCP endpoint (public tools only, v1)        */
 /* -------------------------------------------------------------------------- */
 
-const MCP_PROTOCOL_VERSION = '2025-03-26';
+const MCP_PROTOCOL_VERSION = '2026-07-28';
+const MCP_LEGACY_PROTOCOL_VERSION = '2025-03-26';
 
 const MCP_SERVICES = [
   { id: 'ai-website', title: 'ساخت وب‌سایت با هوش مصنوعی', category: 'توسعه وب', description: 'طراحی و پیاده‌سازی وب‌سایت‌های شرکتی، فروشگاهی و صفحات فرود.' },
@@ -1001,12 +1002,17 @@ function mcpJson(data: unknown, status = 200): Response {
   });
 }
 
-function mcpRpcError(id: unknown, code: number, message: string): Response {
-  return mcpJson({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
+function mcpRpcError(id: unknown, code: number, message: string, status = 200, data?: unknown): Response {
+  return mcpJson({
+    jsonrpc: '2.0',
+    id: id ?? null,
+    error: { code, message, ...(data === undefined ? {} : { data }) },
+  }, status);
 }
 
 function mcpToolResult(text: string, isError = false, structuredContent?: unknown) {
   return {
+    resultType: 'complete',
     content: [{ type: 'text', text }],
     ...(structuredContent === undefined ? {} : { structuredContent }),
     ...(isError ? { isError: true } : {}),
@@ -1182,6 +1188,31 @@ async function handleMcp(request: Request, env: Env): Promise<Response> {
     return new Response('Method not allowed', { status: 405, headers: { allow: 'POST' } });
   }
 
+  // MCP Streamable HTTP origin validation: requests without Origin are
+  // server-to-server and remain supported. Browser-origin requests are
+  // limited to the TEKVIX site and known AI assistant web origins.
+  const origin = request.headers.get('origin');
+  if (origin) {
+    try {
+      const parsedOrigin = new URL(origin);
+      const allowedOrigins = new Set([
+        'tekvix.ir',
+        'www.tekvix.ir',
+        'chatgpt.com',
+        'www.chatgpt.com',
+        'claude.ai',
+        'www.claude.ai',
+        'perplexity.ai',
+        'www.perplexity.ai',
+      ]);
+      if (parsedOrigin.protocol !== 'https:' || !allowedOrigins.has(parsedOrigin.hostname.toLowerCase())) {
+        return new Response('Forbidden origin', { status: 403, headers: { 'cache-control': 'no-store' } });
+      }
+    } catch {
+      return new Response('Forbidden origin', { status: 403, headers: { 'cache-control': 'no-store' } });
+    }
+  }
+
   const body = await readJson(request, 32_000);
   if (!body || body.jsonrpc !== '2.0' || typeof body.method !== 'string') {
     return mcpRpcError(body?.id, -32600, 'Invalid JSON-RPC request.');
@@ -1191,27 +1222,84 @@ async function handleMcp(request: Request, env: Env): Promise<Response> {
   const params = body.params && typeof body.params === 'object' && !Array.isArray(body.params)
     ? body.params as Record<string, unknown>
     : {};
+  const requestMeta = params._meta && typeof params._meta === 'object' && !Array.isArray(params._meta)
+    ? params._meta as Record<string, unknown>
+    : {};
+  const bodyProtocolVersion = typeof requestMeta['io.modelcontextprotocol/protocolVersion'] === 'string'
+    ? requestMeta['io.modelcontextprotocol/protocolVersion'] as string
+    : '';
+  const headerProtocolVersion = request.headers.get('MCP-Protocol-Version') || '';
+  const modernRequest = headerProtocolVersion === MCP_PROTOCOL_VERSION || bodyProtocolVersion === MCP_PROTOCOL_VERSION;
 
-  // MCP notifications do not receive a JSON-RPC response.
-  if (!hasId && (body.method === 'notifications/initialized' || body.method === 'notifications/cancelled')) {
-    return new Response(null, { status: 202, headers: { 'cache-control': 'no-store' } });
+  if (modernRequest) {
+    if (headerProtocolVersion !== MCP_PROTOCOL_VERSION || bodyProtocolVersion !== MCP_PROTOCOL_VERSION) {
+      return mcpRpcError(id, -32020, 'MCP protocol version header does not match request metadata.', 400);
+    }
+    const mirroredMethod = request.headers.get('Mcp-Method');
+    if (mirroredMethod !== body.method) {
+      return mcpRpcError(id, -32020, 'Mcp-Method header does not match the JSON-RPC method.', 400);
+    }
+    if (body.method === 'tools/call') {
+      const toolName = typeof params.name === 'string' ? params.name : '';
+      if (!toolName || request.headers.get('Mcp-Name') !== toolName) {
+        return mcpRpcError(id, -32020, 'Mcp-Name header does not match the tool name.', 400);
+      }
+    }
+  } else if (headerProtocolVersion && headerProtocolVersion !== MCP_LEGACY_PROTOCOL_VERSION) {
+    return mcpRpcError(id, -32022, 'Unsupported MCP protocol version.', 400, {
+      supportedVersions: [MCP_PROTOCOL_VERSION, MCP_LEGACY_PROTOCOL_VERSION],
+    });
   }
-  if (!hasId) return mcpRpcError(null, -32600, 'Request id is required.');
 
-  if (body.method === 'initialize') {
+  // The 2026-07-28 transport is stateless: every request carries its version
+  // in _meta and the HTTP headers. Legacy 2025-03-26 initialization remains
+  // available for clients that still require the initialize handshake.
+  if (!hasId) {
+    if (modernRequest) {
+      return mcpRpcError(null, -32600, 'Notifications are not accepted by this stateless HTTP endpoint.', 400);
+    }
+    if (body.method === 'notifications/initialized' || body.method === 'notifications/cancelled') {
+      return new Response(null, { status: 202, headers: { 'cache-control': 'no-store' } });
+    }
+    return mcpRpcError(null, -32600, 'Request id is required.');
+  }
+
+  if (modernRequest && body.method === 'server/discover') {
     return mcpJson({
       jsonrpc: '2.0',
       id,
       result: {
-        protocolVersion: MCP_PROTOCOL_VERSION,
+        resultType: 'complete',
+        supportedVersions: [MCP_PROTOCOL_VERSION, MCP_LEGACY_PROTOCOL_VERSION],
         capabilities: { tools: {} },
-        serverInfo: { name: 'tekvix-ai', version: '0.1.0' },
-        instructions: 'TEKVIX currently exposes only its public, read-only service catalogue and service details. Customer request submission, request tracking, account access, and generation tools are withheld until OAuth authentication and owner-approved access controls are implemented and tested. No wallet, credits, or payment features are part of this release.',
+        _meta: {
+          'io.modelcontextprotocol/serverInfo': { name: 'tekvix-ai', version: '0.2.0' },
+        },
+        instructions: 'TEKVIX exposes a public service catalogue and safe navigation tools. It can list services, return service details, provide approved public page links, and open the request or tracking forms. Opening a form never submits it. Customer request submission, private order data, customer accounts, payments, and generation remain unavailable until secure authentication and TEKVIX owner-approved access controls are implemented and tested.',
+        ttlMs: 3_600_000,
+        cacheScope: 'public',
       },
     });
   }
 
-  if (body.method === 'ping') {
+  if (!modernRequest && body.method === 'initialize') {
+    return mcpJson({
+      jsonrpc: '2.0',
+      id,
+      result: {
+        protocolVersion: MCP_LEGACY_PROTOCOL_VERSION,
+        capabilities: { tools: {} },
+        serverInfo: { name: 'tekvix-ai', version: '0.2.0' },
+        instructions: 'TEKVIX exposes a public service catalogue and safe navigation tools. Opening forms does not submit them. Customer request submission, private order data, customer accounts, payments, and generation remain unavailable until secure authentication and TEKVIX owner-approved access controls are implemented and tested.',
+      },
+    });
+  }
+
+  if (modernRequest && body.method === 'initialize') {
+    return mcpRpcError(id, -32601, 'The initialize handshake is not used by the 2026-07-28 protocol.', 404);
+  }
+
+  if (!modernRequest && body.method === 'ping') {
     return mcpJson({ jsonrpc: '2.0', id, result: {} });
   }
 
@@ -1219,7 +1307,9 @@ async function handleMcp(request: Request, env: Env): Promise<Response> {
     return mcpJson({
       jsonrpc: '2.0',
       id,
-      result: { tools: MCP_PUBLIC_TOOLS },
+      result: modernRequest
+        ? { resultType: 'complete', cacheScope: 'public', ttlMs: 300_000, tools: MCP_PUBLIC_TOOLS }
+        : { tools: MCP_PUBLIC_TOOLS },
     });
   }
 
@@ -1234,7 +1324,7 @@ async function handleMcp(request: Request, env: Env): Promise<Response> {
     return mcpJson({ jsonrpc: '2.0', id, result });
   }
 
-  return mcpRpcError(id, -32601, 'Method not found.');
+  return mcpRpcError(id, -32601, 'Method not found.', modernRequest ? 404 : 200);
 }
 
 async function handleApi(request: Request, env: Env): Promise<Response | null> {
