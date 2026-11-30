@@ -25,3 +25,8 @@
 ## نکته درباره درخواست‌ها
 
 اطلاعات عمومی صفحات برای مطالعه و مرور در دسترس است. ثبت سفارش، ارسال فرم یا هر اقدام تغییردهنده باید فقط پس از درخواست روشن کاربر انجام شود و نتیجه باید از پیام تأیید خود وب‌سایت بررسی شود.
+
+## Public navigation actions
+
+- AI assistants can request a public page link, open the request form with a selected service, or open the tracking form with a customer-supplied request code through the public MCP connector.
+- These navigation actions only open website pages and prefill non-secret fields. They do not submit forms, retrieve private order data, authorize a customer, make payments, or start generation.
