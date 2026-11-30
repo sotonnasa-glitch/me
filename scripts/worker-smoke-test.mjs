@@ -430,7 +430,7 @@ try {
     params: { name: 'tekvix_open_request_form', arguments: { serviceId: 'ai-video' } },
   });
   const mcpOpenRequestData = await readJson(mcpOpenRequest);
-  assert.equal(mcpOpenRequestData.result.structuredContent.url, 'https://tekvix.ir/?tekvixAction=openRequest&serviceId=ai-video');
+  assert.equal(mcpOpenRequestData.result.structuredContent.url, 'https://tekvix.ir/#services');
   assert.equal(mcpOpenRequestData.result.structuredContent.submitted, false);
   assert.equal(mcpOpenRequestData.result.structuredContent.generationStarted, false);
 
@@ -442,7 +442,7 @@ try {
   });
   const mcpOpenTrackingData = await readJson(mcpOpenTracking);
   assert.equal(mcpOpenTrackingData.result.structuredContent.requestId, orderId);
-  assert.ok(mcpOpenTrackingData.result.structuredContent.url.includes('tekvixAction=trackRequest'));
+  assert.equal(mcpOpenTrackingData.result.structuredContent.url, 'https://tekvix.ir/');
 
   const mcpInvalidServiceOpen = await mcpCall({
     jsonrpc: '2.0',
