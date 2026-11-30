@@ -886,6 +886,49 @@ const MCP_SERVICES = [
 
 const MCP_TOOLS = [
   {
+    name: 'tekvix_open_page',
+    title: 'بازکردن بخش عمومی سایت تکویکس',
+    description: 'نشانی یکی از بخش‌های عمومی سایت را برمی‌گرداند تا دستیار بتواند آن را در مرورگر کاربر باز کند. فقط مسیرهای از پیش تعیین‌شده مجاز هستند و هیچ داده‌ای ارسال نمی‌شود.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        page: { type: 'string', enum: ['home', 'services', 'tools', 'blog', 'contact', 'faq'], description: 'شناسه بخش عمومی سایت' },
+      },
+      required: ['page'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'tekvix_open_request_form',
+    title: 'بازکردن فرم درخواست یک خدمت',
+    description: 'صفحه تکویکس را با فرم درخواست باز می‌کند و خدمت انتخاب‌شده را از قبل مشخص می‌کند. این ابزار فقط فرم را نمایش می‌دهد؛ هیچ سفارش یا اطلاعات شخصی ثبت یا ارسال نمی‌شود. ارسال فرم باید پس از تکمیل اطلاعات و تأیید کاربر در خود سایت انجام شود.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        serviceId: { type: 'string', description: 'شناسه یکی از خدمات عمومی تکویکس، مانند ai-video یا image-creation' },
+      },
+      required: ['serviceId'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'tekvix_open_tracking_form',
+    title: 'بازکردن فرم رهگیری درخواست',
+    description: 'فرم رهگیری سایت را با کد رهگیری واردشده باز می‌کند تا کاربر بتواند وضعیت درخواست خود را در سایت بررسی کند. این ابزار اطلاعات سفارش را مستقیماً برنمی‌گرداند و به‌جای کاربر وارد حساب یا صفحه خصوصی نمی‌شود.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        requestId: { type: 'string', description: 'کد کامل رهگیری با قالب ORD-...' },
+      },
+      required: ['requestId'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+
+  {
     name: 'tekvix_list_services',
     title: 'فهرست خدمات تکویکس',
     description: 'فهرست خدماتی را که تکویکس ارائه می‌کند، همراه با شناسه و توضیح کوتاه برمی‌گرداند. این ابزار فقط اطلاعات عمومی خدمات را می‌خواند.',
@@ -941,6 +984,9 @@ const MCP_TOOLS = [
 const MCP_PUBLIC_TOOL_NAMES = new Set<string>([
   'tekvix_list_services',
   'tekvix_get_service_details',
+  'tekvix_open_page',
+  'tekvix_open_request_form',
+  'tekvix_open_tracking_form',
 ]);
 const MCP_PUBLIC_TOOLS = MCP_TOOLS.filter((tool) => MCP_PUBLIC_TOOL_NAMES.has(tool.name));
 
@@ -986,6 +1032,54 @@ async function callTekvixMcpTool(
     const service = MCP_SERVICES.find((item) => item.id === serviceId);
     if (!service) return mcpToolResult('خدمت موردنظر در فهرست عمومی تکویکس پیدا نشد.', true);
     return mcpToolResult(JSON.stringify(service), false, service);
+  }
+
+  if (name === 'tekvix_open_page') {
+    const page = cleanSingleLine(args.page, 30).toLowerCase();
+    const pages: Record<string, { title: string; url: string }> = {
+      home: { title: 'صفحه اصلی تکویکس', url: 'https://tekvix.ir/' },
+      services: { title: 'خدمات تکویکس', url: 'https://tekvix.ir/#services' },
+      tools: { title: 'ابزارهای هوش مصنوعی', url: 'https://tekvix.ir/tools' },
+      blog: { title: 'مجله و مطالب تکویکس', url: 'https://tekvix.ir/#blog' },
+      contact: { title: 'ارتباط با تکویکس', url: 'https://tekvix.ir/#contact' },
+      faq: { title: 'پرسش‌های متداول تکویکس', url: 'https://tekvix.ir/#faq' },
+    };
+    const selected = pages[page];
+    if (!selected) return mcpToolResult('این بخش عمومی در فهرست مسیرهای مجاز نیست.', true);
+    const result = { page, ...selected, instruction: 'این نشانی را در مرورگر کاربر باز کن. هیچ فرم یا سفارشی ارسال نمی‌شود.' };
+    return mcpToolResult(JSON.stringify(result), false, result);
+  }
+
+  if (name === 'tekvix_open_request_form') {
+    const serviceId = cleanSingleLine(args.serviceId, 80);
+    const service = MCP_SERVICES.find((item) => item.id === serviceId);
+    if (!service) return mcpToolResult('شناسه خدمت معتبر نیست؛ ابتدا فهرست خدمات تکویکس را بررسی کن.', true);
+    const url = 'https://tekvix.ir/?tekvixAction=openRequest&serviceId=' + encodeURIComponent(service.id);
+    const result = {
+      serviceId: service.id,
+      service: service.title,
+      url,
+      instruction: 'این نشانی را در مرورگر کاربر باز کن تا فرم درخواست با همین خدمت انتخاب‌شده نمایش داده شود. اطلاعات فرم فقط پس از تکمیل و تأیید کاربر در خود سایت ارسال می‌شود.',
+      submitted: false,
+      generationStarted: false,
+      paymentTaken: false,
+    };
+    return mcpToolResult(JSON.stringify(result), false, result);
+  }
+
+  if (name === 'tekvix_open_tracking_form') {
+    const requestId = cleanSingleLine(args.requestId, 80).toUpperCase();
+    if (!/^ORD-\\d{4,20}(?:-(?:\\d{1,6}|[A-F0-9]{32}))?$/.test(requestId)) {
+      return mcpToolResult('کد رهگیری معتبر نیست. کد کامل ORD-... را وارد کن.', true);
+    }
+    const url = 'https://tekvix.ir/?tekvixAction=trackRequest&requestId=' + encodeURIComponent(requestId);
+    const result = {
+      requestId,
+      url,
+      instruction: 'این نشانی را در مرورگر کاربر باز کن تا فرم رهگیری با کد واردشده نمایش داده شود.',
+      privateDataReturned: false,
+    };
+    return mcpToolResult(JSON.stringify(result), false, result);
   }
 
   if (name === 'tekvix_submit_request') {
