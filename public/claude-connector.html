@@ -28,13 +28,13 @@
 
   <section class="card">
     <h2>What the connector can do</h2>
-    <p>The current public version exposes two read-only catalogue tools and three safe navigation tools. Navigation tools can open public pages, the request form with a service preselected, or the tracking form with a code filled in. They do not submit forms, access private accounts, return private order data, or start generation.</p>
+    <p>The current public version exposes two read-only catalogue tools and three safe navigation tools. Navigation tools can open public pages and guide a browser agent to click a service's request button or the tracking button. They do not submit forms, access private accounts, return private order data, or start generation.</p>
     <div class="grid">
       <div class="tool"><strong><code>tekvix_list_services</code></strong><span>Lists public TEKVIX services and short descriptions.</span></div>
       <div class="tool"><strong><code>tekvix_get_service_details</code></strong><span>Returns public details for one service ID.</span></div>
       <div class="tool"><strong><code>tekvix_open_page</code></strong><span>Returns an approved public page link for the user's browser.</span></div>
       <div class="tool"><strong><code>tekvix_open_request_form</code></strong><span>Opens the website request form with the selected service, without submitting it.</span></div>
-      <div class="tool"><strong><code>tekvix_open_tracking_form</code></strong><span>Opens the tracking form with a supplied request code.</span></div>
+      <div class="tool"><strong><code>tekvix_open_tracking_form</code></strong><span>Opens the website and guides the browser agent to click the tracking button and enter the supplied code.</span></div>
     </div>
   </section>
 
