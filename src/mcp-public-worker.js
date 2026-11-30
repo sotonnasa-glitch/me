@@ -261,7 +261,7 @@ async function handleMcp(request) {
 export default {
   async fetch(request) {
     const url = new URL(request.url);
-    if (url.pathname === "/health") {
+    if (url.pathname === "/health" || url.pathname === "/mcp/health") {
       return json({ ok: true, service: SERVER_INFO.name, protocol: MCP_VERSION, toolCount: tools.length });
     }
     if (url.pathname !== "/mcp") return new Response("Not found", { status: 404 });
