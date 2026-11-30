@@ -426,7 +426,7 @@ try {
   });
   const mcpUnknownToolData = await readJson(mcpUnknownTool);
   assert.equal(mcpUnknownTool.status, 200);
-  assert.equal(mcpUnknownToolData.result.isError, true);
+  assert.equal(mcpUnknownToolData.error.code, -32602, 'Unknown MCP tool names should return a JSON-RPC invalid-params error.');
 
   const mcpGet = await worker.fetch(request('/mcp', { method: 'GET' }), env);
   assert.equal(mcpGet.status, 405, 'MCP endpoint should use Streamable HTTP POST, not legacy GET/SSE.');
