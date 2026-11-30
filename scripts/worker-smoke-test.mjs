@@ -357,7 +357,7 @@ try {
   assert.equal(mcpListTools.status, 200);
   assert.deepEqual(
     mcpListToolsData.result.tools.map((tool) => tool.name),
-    ['tekvix_list_services', 'tekvix_get_service_details', 'tekvix_open_page', 'tekvix_open_request_form', 'tekvix_open_tracking_form'],
+    ['tekvix_open_page', 'tekvix_open_request_form', 'tekvix_open_tracking_form', 'tekvix_list_services', 'tekvix_get_service_details'],
     'Unauthenticated directory users must see only public read-only and navigation tools.',
   );
   for (const tool of mcpListToolsData.result.tools) {
