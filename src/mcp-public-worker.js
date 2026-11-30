@@ -145,7 +145,7 @@ function toolCall(name, args) {
 
   if (name === "tekvix_open_tracking_form") {
     const requestId = readText(args.requestId, 80).toUpperCase();
-    if (!/^ORD-\\d{4,20}(?:-(?:\\d{1,6}|[A-F0-9]{32}))?$/.test(requestId)) {
+    if (!/^ORD-\d{4,20}(?:-(?:\d{1,6}|[A-F0-9]{32}))?$/.test(requestId)) {
       return textResult("کد رهگیری معتبر نیست. کد کامل ORD-... را وارد کن.", undefined, true);
     }
     const result = {
@@ -158,10 +158,6 @@ function toolCall(name, args) {
   }
 
   return textResult("ابزار درخواستی شناخته نشد.", undefined, true);
-}
-
-function legacyReply(request, env) {
-  return handleMcp(request, env);
 }
 
 async function handleMcp(request) {
