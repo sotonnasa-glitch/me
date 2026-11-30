@@ -320,6 +320,117 @@ try {
   assert.equal(consultationData.telegramSent, true);
   assert.equal(telegramMessages.length, 5);
 
+
+  // TEKVIX ChatGPT MCP protocol and tool regression checks.
+  const mcpCall = (payload) => worker.fetch(request('/mcp', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      accept: 'application/json, text/event-stream',
+    },
+    body: JSON.stringify(payload),
+  }), env);
+
+  const mcpInitialize = await mcpCall({
+    jsonrpc: '2.0',
+    id: 1,
+    method: 'initialize',
+    params: {
+      protocolVersion: '2025-03-26',
+      capabilities: {},
+      clientInfo: { name: 'tekvix-smoke-test', version: '1.0.0' },
+    },
+  });
+  const mcpInitializeData = await readJson(mcpInitialize);
+  assert.equal(mcpInitialize.status, 200);
+  assert.equal(mcpInitializeData.result.protocolVersion, '2025-03-26');
+  assert.equal(mcpInitializeData.result.serverInfo.name, 'tekvix-ai');
+
+  const mcpInitializedNotification = await mcpCall({
+    jsonrpc: '2.0',
+    method: 'notifications/initialized',
+  });
+  assert.equal(mcpInitializedNotification.status, 202);
+
+  const mcpListTools = await mcpCall({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
+  const mcpListToolsData = await readJson(mcpListTools);
+  assert.equal(mcpListTools.status, 200);
+  assert.deepEqual(
+    mcpListToolsData.result.tools.map((tool) => tool.name),
+    ['tekvix_list_services', 'tekvix_get_service_details', 'tekvix_submit_request', 'tekvix_track_request'],
+  );
+
+  const mcpServicesCall = await mcpCall({
+    jsonrpc: '2.0',
+    id: 3,
+    method: 'tools/call',
+    params: { name: 'tekvix_list_services', arguments: {} },
+  });
+  const mcpServicesData = await readJson(mcpServicesCall);
+  const mcpServicesResult = mcpServicesData.result.structuredContent;
+  assert.equal(mcpServicesCall.status, 200);
+  assert.equal(mcpServicesResult.services.length, 11);
+  assert.ok(mcpServicesResult.services.some((service) => service.id === 'ai-video'));
+
+  const mcpServiceDetails = await mcpCall({
+    jsonrpc: '2.0',
+    id: 4,
+    method: 'tools/call',
+    params: { name: 'tekvix_get_service_details', arguments: { serviceId: 'image-creation' } },
+  });
+  const mcpServiceDetailsData = await readJson(mcpServiceDetails);
+  assert.equal(mcpServiceDetailsData.result.structuredContent.id, 'image-creation');
+
+  const mcpSubmit = await mcpCall({
+    jsonrpc: '2.0',
+    id: 5,
+    method: 'tools/call',
+    params: {
+      name: 'tekvix_submit_request',
+      arguments: {
+        fullName: 'مشتری MCP تست',
+        contact: '@tekvix_mcp_test',
+        serviceId: 'ai-video',
+        message: 'درخواست آزمایشی اتصال ChatGPT',
+      },
+    },
+  });
+  const mcpSubmitData = await readJson(mcpSubmit);
+  const mcpSubmittedRequest = mcpSubmitData.result.structuredContent;
+  assert.equal(mcpSubmit.status, 200);
+  assert.match(mcpSubmittedRequest.requestId, /^ORD-\d{4,20}-[A-F0-9]{32}$/);
+  assert.equal(mcpSubmittedRequest.paymentTaken, false);
+  assert.equal(mcpSubmittedRequest.generationStarted, false);
+  assert.equal(mcpSubmittedRequest.status, 'new');
+
+  const mcpTrack = await mcpCall({
+    jsonrpc: '2.0',
+    id: 6,
+    method: 'tools/call',
+    params: {
+      name: 'tekvix_track_request',
+      arguments: { requestId: mcpSubmittedRequest.requestId },
+    },
+  });
+  const mcpTrackData = await readJson(mcpTrack);
+  assert.equal(mcpTrack.status, 200);
+  assert.equal(mcpTrackData.result.structuredContent.requestId, mcpSubmittedRequest.requestId);
+  assert.equal(mcpTrackData.result.structuredContent.status, 'new');
+  assert.equal('contact' in mcpTrackData.result.structuredContent, false);
+
+  const mcpUnknownTool = await mcpCall({
+    jsonrpc: '2.0',
+    id: 7,
+    method: 'tools/call',
+    params: { name: 'tekvix_admin_delete_all', arguments: {} },
+  });
+  const mcpUnknownToolData = await readJson(mcpUnknownTool);
+  assert.equal(mcpUnknownTool.status, 200);
+  assert.equal(mcpUnknownToolData.result.isError, true);
+
+  const mcpGet = await worker.fetch(request('/mcp', { method: 'GET' }), env);
+  assert.equal(mcpGet.status, 405, 'MCP endpoint should use Streamable HTTP POST, not legacy GET/SSE.');
+
   const assetResponse = await worker.fetch(request('/'), env);
   assert.equal(assetResponse.status, 200);
   assert.ok((await assetResponse.text()).includes('static app'));
