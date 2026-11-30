@@ -25,6 +25,13 @@
   <h1>Discover AI and digital services with TEKVIX</h1>
   <p class="lead">TEKVIX is a Persian-first AI and digital services platform. The public connector is designed to help people explore the service catalogue from Claude.</p>
   <p><span class="pill">Read-only public catalogue</span></p>
+  <section class="card">
+    <h2>MCP connection endpoint</h2>
+    <p>For remote MCP clients, use the following endpoint:</p>
+    <p><code>https://tekvix.ir/mcp</code></p>
+    <p>Transport: Streamable HTTP · Current protocol: <code>2026-07-28</code> · Legacy compatibility: <code>2025-03-26</code></p>
+    <p>The MCP endpoint runs as a dedicated Worker on the <code>/mcp</code> route. The main website Worker and its other routes remain separate.</p>
+  </section>
 
   <section class="card">
     <h2>What the connector can do</h2>
@@ -33,8 +40,8 @@
       <div class="tool"><strong><code>tekvix_list_services</code></strong><span>Lists public TEKVIX services and short descriptions.</span></div>
       <div class="tool"><strong><code>tekvix_get_service_details</code></strong><span>Returns public details for one service ID.</span></div>
       <div class="tool"><strong><code>tekvix_open_page</code></strong><span>Returns an approved public page link for the user's browser.</span></div>
-      <div class="tool"><strong><code>tekvix_open_request_form</code></strong><span>Opens the website request form with the selected service, without submitting it.</span></div>
-      <div class="tool"><strong><code>tekvix_open_tracking_form</code></strong><span>Opens the website and guides the browser agent to click the tracking button and enter the supplied code.</span></div>
+      <div class="tool"><strong><code>tekvix_open_request_form</code></strong><span>Opens the services page and tells a browser-capable agent which service card and request button to click. It never submits the form.</span></div>
+      <div class="tool"><strong><code>tekvix_open_tracking_form</code></strong><span>Opens the homepage and guides a browser-capable agent to click the tracking button and enter the supplied code.</span></div>
     </div>
   </section>
 
@@ -64,7 +71,7 @@
 
   <section class="card">
     <h2>Security and privacy</h2>
-    <p>The current public connector returns public catalogue information and safe links to public website forms. It does not submit customer requests, return private order data, access private accounts, or start generation. Private actions remain withheld until secure OAuth authentication and TEKVIX owner-approved access controls have been implemented and tested.</p>
+    <p>The current public connector returns public catalogue information and safe navigation instructions. A client with browser-control capability can open the returned page and click the public service or tracking controls. The MCP server itself does not control the browser window. It does not submit customer requests, return private order data, access private accounts, or start generation. Private actions remain withheld until secure OAuth authentication and TEKVIX owner-approved access controls have been implemented and tested.</p>
     <p>Read the <a href="/privacy-policy.html">TEKVIX Connector Privacy Policy</a>.</p>
   </section>
 
