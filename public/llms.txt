@@ -28,5 +28,5 @@
 
 ## Public navigation actions
 
-- AI assistants can request a public page link, open the request form with a selected service, or open the tracking form with a customer-supplied request code through the public MCP connector.
+- AI assistants can request a public page link, open the services page and click the chosen service's request button, or open the homepage and click the tracking button through the public MCP connector.
 - These navigation actions only open website pages and prefill non-secret fields. They do not submit forms, retrieve private order data, authorize a customer, make payments, or start generation.
