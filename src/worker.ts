@@ -863,6 +863,277 @@ async function saveCmsContent(env: Env, resource: CmsResource, content: unknown)
   if (!response.ok) throw new Error('CMS content save failed with status ' + response.status);
 }
 
+
+/* -------------------------------------------------------------------------- */
+/* TEKVIX ChatGPT App — stateless MCP endpoint (public tools only, v1)        */
+/* -------------------------------------------------------------------------- */
+
+const MCP_PROTOCOL_VERSION = '2025-03-26';
+
+const MCP_SERVICES = [
+  { id: 'ai-website', title: 'ساخت وب‌سایت با هوش مصنوعی', category: 'توسعه وب', description: 'طراحی و پیاده‌سازی وب‌سایت‌های شرکتی، فروشگاهی و صفحات فرود.' },
+  { id: 'image-creation', title: 'خلق تصاویر و طراحی گرافیکی', category: 'تصویر و گرافیک', description: 'خلق تصاویر تبلیغاتی، آرت‌ورک، لوگو، بنر و پوستر.' },
+  { id: 'ai-video', title: 'تولید ویدیو با هوش مصنوعی', category: 'ویدیو و انیمیشن', description: 'ساخت تیزر، ویدیوهای معرفی محصول و انیمیشن کوتاه.' },
+  { id: 'ai-music', title: 'ساخت موزیک و ترانه با AI', category: 'صدا و موسیقی', description: 'ساخت موسیقی اختصاصی و قطعه‌های پس‌زمینه.' },
+  { id: 'voice-narration', title: 'دوبله، نریشن و تبدیل صدا', category: 'صدا و موسیقی', description: 'تولید نریشن، گویندگی و دوبله.' },
+  { id: 'text-content', title: 'تولید متن و محتوای اختصاصی', category: 'محتوا و نگارش', description: 'نگارش مقاله، متن تبلیغاتی، سناریو و محتوای متنی.' },
+  { id: 'social-content', title: 'تولید محتوا برای شبکه‌های اجتماعی', category: 'سوشال مدیا', description: 'طراحی بسته‌های محتوایی برای شبکه‌های اجتماعی.' },
+  { id: 'telegram-bot', title: 'ساخت ربات تلگرام پیشرفته', category: 'اتوماسیون و ربات', description: 'طراحی ربات فروشگاهی، پشتیبانی و اتوماسیون تلگرام.' },
+  { id: 'ad-design', title: 'طراحی تبلیغات هدفمند دیجیتال', category: 'تبلیغات و کمپین', description: 'طراحی بنر و محتوای کمپین‌های دیجیتال.' },
+  { id: 'poster-banner', title: 'طراحی پوستر، بنر و کاور', category: 'طراحی و چاپ', description: 'طراحی پوستر رویداد، کاور موسیقی و بنر.' },
+  { id: 'custom-ai', title: 'توسعه راهکارهای سفارشی هوش مصنوعی', category: 'راهکارهای اختصاصی', description: 'طراحی و یکپارچه‌سازی راهکارهای اختصاصی هوش مصنوعی.' },
+] as const;
+
+const MCP_TOOLS = [
+  {
+    name: 'tekvix_list_services',
+    title: 'فهرست خدمات تکویکس',
+    description: 'فهرست خدماتی را که تکویکس ارائه می‌کند، همراه با شناسه و توضیح کوتاه برمی‌گرداند. این ابزار فقط اطلاعات عمومی خدمات را می‌خواند.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'tekvix_get_service_details',
+    title: 'جزئیات یک خدمت تکویکس',
+    description: 'برای یک شناسه خدمت، عنوان، دسته و شرح خدمت را برمی‌گرداند.',
+    inputSchema: {
+      type: 'object',
+      properties: { serviceId: { type: 'string', description: 'شناسه خدمت، مانند ai-video یا image-creation' } },
+      required: ['serviceId'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'tekvix_submit_request',
+    title: 'ثبت درخواست مشاوره یا سفارش',
+    description: 'پس از اینکه کاربر صریحاً درخواست ثبت کرد، یک درخواست اولیه در سامانه تکویکس ثبت می‌کند. این ابزار پرداخت انجام نمی‌دهد، اعتبار مصرف نمی‌کند و به معنی پذیرش نهایی قیمت یا شروع تولید نیست.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        fullName: { type: 'string', description: 'نام و نام خانوادگی کاربر' },
+        contact: { type: 'string', description: 'شماره تماس یا شناسه تلگرام برای پیگیری' },
+        serviceId: { type: 'string', description: 'شناسه خدمت از فهرست خدمات تکویکس' },
+        message: { type: 'string', description: 'توضیحات و جزئیات درخواست کاربر' },
+      },
+      required: ['fullName', 'contact', 'serviceId'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+  },
+  {
+    name: 'tekvix_track_request',
+    title: 'رهگیری درخواست تکویکس',
+    description: 'وضعیت یک درخواست را فقط با کد رهگیری آن برمی‌گرداند. اطلاعات تماس یا سایر اطلاعات شخصی مشتری نمایش داده نمی‌شود.',
+    inputSchema: {
+      type: 'object',
+      properties: { requestId: { type: 'string', description: 'کد رهگیری با قالب ORD-...' } },
+      required: ['requestId'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+] as const;
+
+function mcpJson(data: unknown, status = 200): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      'content-type': 'application/json; charset=utf-8',
+      'cache-control': 'no-store',
+      'x-content-type-options': 'nosniff',
+    },
+  });
+}
+
+function mcpRpcError(id: unknown, code: number, message: string): Response {
+  return mcpJson({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
+}
+
+function mcpToolResult(text: string, isError = false, structuredContent?: unknown) {
+  return {
+    content: [{ type: 'text', text }],
+    ...(structuredContent === undefined ? {} : { structuredContent }),
+    ...(isError ? { isError: true } : {}),
+  };
+}
+
+async function callTekvixMcpTool(
+  request: Request,
+  env: Env,
+  name: string,
+  args: Record<string, unknown>,
+) {
+  if (name === 'tekvix_list_services') {
+    return mcpToolResult(
+      JSON.stringify({ services: MCP_SERVICES }),
+      false,
+      { services: MCP_SERVICES },
+    );
+  }
+
+  if (name === 'tekvix_get_service_details') {
+    const serviceId = cleanSingleLine(args.serviceId, 80);
+    const service = MCP_SERVICES.find((item) => item.id === serviceId);
+    if (!service) return mcpToolResult('خدمت موردنظر در فهرست عمومی تکویکس پیدا نشد.', true);
+    return mcpToolResult(JSON.stringify(service), false, service);
+  }
+
+  if (name === 'tekvix_submit_request') {
+    const limited = rateLimit(request, 'mcp-submit-request', 4, 60 * 60 * 1000);
+    if (limited) return mcpToolResult('تعداد درخواست‌های ثبت‌شده از این اتصال بیش از حد مجاز است. کمی بعد دوباره تلاش کنید.', true);
+    if (!supabaseReady(env)) {
+      return mcpToolResult('ثبت درخواست فعلاً در دسترس نیست؛ پایگاه داده تکویکس باید فعال و تنظیمات Worker تکمیل باشد.', true);
+    }
+
+    const fullName = cleanSingleLine(args.fullName, 100);
+    const contact = cleanSingleLine(args.contact, 100);
+    const serviceId = cleanSingleLine(args.serviceId, 80);
+    const message = cleanText(args.message, 2000);
+    const service = MCP_SERVICES.find((item) => item.id === serviceId);
+    if (!fullName || !contact || !service) {
+      return mcpToolResult('نام، راه ارتباطی معتبر و شناسه یکی از خدمات تکویکس الزامی است.', true);
+    }
+
+    const row = makeOrderRow({
+      fullName,
+      telegramOrPhone: contact,
+      serviceId,
+      serviceTitle: service.title,
+      message,
+    });
+    if (!row) return mcpToolResult('اطلاعات درخواست معتبر نیست. نام، راه ارتباطی و خدمت را بررسی کنید.', true);
+
+    try {
+      const saved = await insertOrder(env, row);
+      if (!saved) return mcpToolResult('ثبت درخواست انجام نشد؛ شناسه تکراری بود. دوباره تلاش کنید.', true);
+      const telegramNotified = await sendTelegram(env, orderMessage(saved));
+      const result = {
+        requestId: saved.id,
+        status: 'new',
+        statusLabel: 'در انتظار بررسی تکویکس',
+        service: service.title,
+        createdAt: saved.created_at,
+        paymentTaken: false,
+        generationStarted: false,
+        telegramNotified,
+        nextStep: 'تیم تکویکس درخواست را بررسی می‌کند و برای هماهنگی و اعلام هزینه با شما تماس می‌گیرد.',
+      };
+      return mcpToolResult(JSON.stringify(result), false, result);
+    } catch {
+      return mcpToolResult('ذخیره درخواست در پایگاه داده ناموفق بود. لطفاً بعداً دوباره تلاش کنید.', true);
+    }
+  }
+
+  if (name === 'tekvix_track_request') {
+    const requestId = cleanSingleLine(args.requestId, 80).toUpperCase();
+    if (!/^ORD-\d{4,20}(?:-(?:\d{1,6}|[A-F0-9]{32}))?$/.test(requestId)) {
+      return mcpToolResult('کد رهگیری معتبر نیست. کد کامل ORD-... را وارد کنید.', true);
+    }
+    if (!supabaseReady(env)) {
+      return mcpToolResult('رهگیری فعلاً در دسترس نیست؛ پایگاه داده تکویکس باید فعال باشد.', true);
+    }
+    try {
+      const rows = await readRows<{
+        id: string;
+        service_title: string;
+        status: string;
+        created_at: string;
+        price_quoted?: string | null;
+      }>(
+        env,
+        'orders?select=id,service_title,status,created_at,price_quoted&id=eq.' +
+          encodeURIComponent(requestId) + '&limit=1',
+      );
+      if (!rows[0]) return mcpToolResult('درخواستی با این کد رهگیری پیدا نشد.', true);
+      const statusLabels: Record<string, string> = {
+        new: 'در انتظار بررسی',
+        in_progress: 'در حال انجام',
+        completed: 'تکمیل شده',
+        cancelled: 'لغو شده',
+      };
+      const result = {
+        requestId: rows[0].id,
+        service: rows[0].service_title,
+        status: rows[0].status,
+        statusLabel: statusLabels[rows[0].status] || 'وضعیت نامشخص',
+        createdAt: rows[0].created_at,
+      };
+      return mcpToolResult(JSON.stringify(result), false, result);
+    } catch {
+      return mcpToolResult('دریافت وضعیت درخواست از پایگاه داده انجام نشد.', true);
+    }
+  }
+
+  return mcpToolResult('ابزار درخواستی شناخته نشد.', true);
+}
+
+async function handleMcp(request: Request, env: Env): Promise<Response> {
+  if (request.method === 'GET') {
+    return new Response('MCP endpoint supports Streamable HTTP POST requests only.', {
+      status: 405,
+      headers: { allow: 'POST', 'cache-control': 'no-store' },
+    });
+  }
+  if (request.method !== 'POST') {
+    return new Response('Method not allowed', { status: 405, headers: { allow: 'POST' } });
+  }
+
+  const body = await readJson(request, 32_000);
+  if (!body || body.jsonrpc !== '2.0' || typeof body.method !== 'string') {
+    return mcpRpcError(body?.id, -32600, 'Invalid JSON-RPC request.');
+  }
+  const hasId = Object.prototype.hasOwnProperty.call(body, 'id');
+  const id = body.id;
+  const params = body.params && typeof body.params === 'object' && !Array.isArray(body.params)
+    ? body.params as Record<string, unknown>
+    : {};
+
+  // MCP notifications do not receive a JSON-RPC response.
+  if (!hasId && (body.method === 'notifications/initialized' || body.method === 'notifications/cancelled')) {
+    return new Response(null, { status: 202, headers: { 'cache-control': 'no-store' } });
+  }
+  if (!hasId) return mcpRpcError(null, -32600, 'Request id is required.');
+
+  if (body.method === 'initialize') {
+    return mcpJson({
+      jsonrpc: '2.0',
+      id,
+      result: {
+        protocolVersion: MCP_PROTOCOL_VERSION,
+        capabilities: { tools: {} },
+        serverInfo: { name: 'tekvix-ai', version: '0.1.0' },
+        instructions: 'TEKVIX exposes its public service catalogue, service details, initial service requests, and privacy-safe request tracking. Personal accounts, wallet balances, paid generation, and private user data are not exposed by this initial version.',
+      },
+    });
+  }
+
+  if (body.method === 'ping') {
+    return mcpJson({ jsonrpc: '2.0', id, result: {} });
+  }
+
+  if (body.method === 'tools/list') {
+    return mcpJson({
+      jsonrpc: '2.0',
+      id,
+      result: { tools: MCP_TOOLS },
+    });
+  }
+
+  if (body.method === 'tools/call') {
+    const name = typeof params.name === 'string' ? params.name : '';
+    const args = params.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments)
+      ? params.arguments as Record<string, unknown>
+      : {};
+    const tool = MCP_TOOLS.find((item) => item.name === name);
+    if (!tool) return mcpRpcError(id, -32602, 'Unknown tool name.');
+    const result = await callTekvixMcpTool(request, env, name, args);
+    return mcpJson({ jsonrpc: '2.0', id, result });
+  }
+
+  return mcpRpcError(id, -32601, 'Method not found.');
+}
+
 async function handleApi(request: Request, env: Env): Promise<Response | null> {
   const url = new URL(request.url);
   const path = url.pathname;
@@ -1560,7 +1831,15 @@ async function handleApi(request: Request, env: Env): Promise<Response | null> {
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    if (new URL(request.url).pathname.startsWith('/api/')) {
+    const pathname = new URL(request.url).pathname;
+    if (pathname === '/mcp') {
+      try {
+        return await handleMcp(request, env);
+      } catch {
+        return mcpJson({ jsonrpc: '2.0', id: null, error: { code: -32603, message: 'خطای داخلی سرویس MCP تکویکس.' } }, 500);
+      }
+    }
+    if (pathname.startsWith('/api/')) {
       try {
         const apiResponse = await handleApi(request, env);
         if (apiResponse) return apiResponse;
