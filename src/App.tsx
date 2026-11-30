@@ -65,7 +65,7 @@ function MainWebsite() {
 
     if (action === 'trackRequest') {
       const requestId = (url.searchParams.get('requestId') || '').toUpperCase();
-      if (!/^ORD-\\d{4,20}(?:-(?:\\d{1,6}|[A-F0-9]{32}))?$/.test(requestId)) return;
+      if (!/^ORD-\d{4,20}(?:-(?:\d{1,6}|[A-F0-9]{32}))?$/.test(requestId)) return;
       setTrackingInitialQuery(requestId);
       setIsOrderTrackingOpen(true);
       url.searchParams.delete('tekvixAction');
