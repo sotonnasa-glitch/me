@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 
 const workerModule = await import('../src/worker.ts');
 const worker = workerModule.default;
+const publicMcpWorker = (await import('../src/mcp-public-worker.js')).default;
 const dbOrders = new Map();
 const analyticsRows = [];
 const cmsContent = new Map();
@@ -320,6 +321,266 @@ try {
   assert.equal(consultationData.telegramSent, true);
   assert.equal(telegramMessages.length, 5);
 
+
+  // TEKVIX ChatGPT MCP protocol and tool regression checks.
+  const mcpCall = (payload) => worker.fetch(request('/mcp', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      accept: 'application/json, text/event-stream',
+    },
+    body: JSON.stringify(payload),
+  }), env);
+
+  const mcpModernCall = (payload) => {
+    const params = payload.params || {};
+    const name = typeof params.name === 'string' ? params.name : undefined;
+    return worker.fetch(request('/mcp', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+        'MCP-Protocol-Version': '2026-07-28',
+        'Mcp-Method': payload.method,
+        ...(name ? { 'Mcp-Name': name } : {}),
+      },
+      body: JSON.stringify({
+        ...payload,
+        params: {
+          ...params,
+          _meta: {
+            'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+            'io.modelcontextprotocol/clientInfo': { name: 'tekvix-smoke-test', version: '1.0.0' },
+            'io.modelcontextprotocol/clientCapabilities': {},
+            ...(params._meta || {}),
+          },
+        },
+      }),
+    }), env);
+  };
+
+  const mcpInitialize = await mcpCall({
+    jsonrpc: '2.0',
+    id: 1,
+    method: 'initialize',
+    params: {
+      protocolVersion: '2025-03-26',
+      capabilities: {},
+      clientInfo: { name: 'tekvix-smoke-test', version: '1.0.0' },
+    },
+  });
+  const mcpInitializeData = await readJson(mcpInitialize);
+  assert.equal(mcpInitialize.status, 200);
+  assert.equal(mcpInitializeData.result.protocolVersion, '2025-03-26');
+  assert.equal(mcpInitializeData.result.serverInfo.name, 'tekvix-ai');
+
+  const mcpInitializedNotification = await mcpCall({
+    jsonrpc: '2.0',
+    method: 'notifications/initialized',
+  });
+  assert.equal(mcpInitializedNotification.status, 202);
+
+  const mcpListTools = await mcpCall({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
+  const mcpListToolsData = await readJson(mcpListTools);
+  assert.equal(mcpListTools.status, 200);
+  assert.deepEqual(
+    mcpListToolsData.result.tools.map((tool) => tool.name),
+    ['tekvix_open_page', 'tekvix_open_request_form', 'tekvix_open_tracking_form', 'tekvix_list_services', 'tekvix_get_service_details'],
+    'Unauthenticated directory users must see only public read-only and navigation tools.',
+  );
+  for (const tool of mcpListToolsData.result.tools) {
+    assert.equal(typeof tool.title, 'string', 'Every directory tool needs a title.');
+    assert.equal(tool.annotations.readOnlyHint, true, 'Public directory tools must be read-only.');
+    assert.equal(tool.annotations.destructiveHint, false);
+  }
+
+  const mcpServicesCall = await mcpCall({
+    jsonrpc: '2.0',
+    id: 3,
+    method: 'tools/call',
+    params: { name: 'tekvix_list_services', arguments: {} },
+  });
+  const mcpServicesData = await readJson(mcpServicesCall);
+  const mcpServicesResult = mcpServicesData.result.structuredContent;
+  assert.equal(mcpServicesCall.status, 200);
+  assert.equal(mcpServicesResult.services.length, 11);
+  assert.ok(mcpServicesResult.services.some((service) => service.id === 'ai-video'));
+
+  const mcpServiceDetails = await mcpCall({
+    jsonrpc: '2.0',
+    id: 4,
+    method: 'tools/call',
+    params: { name: 'tekvix_get_service_details', arguments: { serviceId: 'image-creation' } },
+  });
+  const mcpServiceDetailsData = await readJson(mcpServiceDetails);
+  assert.equal(mcpServiceDetailsData.result.structuredContent.id, 'image-creation');
+
+  const mcpOpenPage = await mcpCall({
+    jsonrpc: '2.0',
+    id: 8,
+    method: 'tools/call',
+    params: { name: 'tekvix_open_page', arguments: { page: 'tools' } },
+  });
+  const mcpOpenPageData = await readJson(mcpOpenPage);
+  assert.equal(mcpOpenPageData.result.structuredContent.url, 'https://tekvix.ir/tools');
+
+  const mcpOpenRequest = await mcpCall({
+    jsonrpc: '2.0',
+    id: 9,
+    method: 'tools/call',
+    params: { name: 'tekvix_open_request_form', arguments: { serviceId: 'ai-video' } },
+  });
+  const mcpOpenRequestData = await readJson(mcpOpenRequest);
+  assert.equal(mcpOpenRequestData.result.structuredContent.url, 'https://tekvix.ir/#services');
+  assert.equal(mcpOpenRequestData.result.structuredContent.submitted, false);
+  assert.equal(mcpOpenRequestData.result.structuredContent.generationStarted, false);
+
+  const mcpOpenTracking = await mcpCall({
+    jsonrpc: '2.0',
+    id: 10,
+    method: 'tools/call',
+    params: { name: 'tekvix_open_tracking_form', arguments: { requestId: orderId } },
+  });
+  const mcpOpenTrackingData = await readJson(mcpOpenTracking);
+  assert.equal(mcpOpenTrackingData.result.structuredContent.requestId, orderId);
+  assert.equal(mcpOpenTrackingData.result.structuredContent.url, 'https://tekvix.ir/');
+
+  const mcpInvalidServiceOpen = await mcpCall({
+    jsonrpc: '2.0',
+    id: 11,
+    method: 'tools/call',
+    params: { name: 'tekvix_open_request_form', arguments: { serviceId: 'not-a-service' } },
+  });
+  assert.equal((await readJson(mcpInvalidServiceOpen)).result.isError, true);
+
+  // Write and private tracking tools must remain unavailable until OAuth
+  // and site-owner approval are enforced by the Worker.
+  const mcpSubmit = await mcpCall({
+    jsonrpc: '2.0',
+    id: 5,
+    method: 'tools/call',
+    params: {
+      name: 'tekvix_submit_request',
+      arguments: {
+        fullName: 'مشتری MCP تست',
+        contact: '@tekvix_mcp_test',
+        serviceId: 'ai-video',
+        message: 'درخواست آزمایشی',
+      },
+    },
+  });
+  const mcpSubmitData = await readJson(mcpSubmit);
+  assert.equal(mcpSubmit.status, 200);
+  assert.equal(mcpSubmitData.error.code, -32602, 'Unauthenticated users must not submit requests.');
+
+  const mcpTrack = await mcpCall({
+    jsonrpc: '2.0',
+    id: 6,
+    method: 'tools/call',
+    params: {
+      name: 'tekvix_track_request',
+      arguments: { requestId: 'ORD-1700000000123-A1B2C3D4E5F60718293A4B5C6D7E8F90' },
+    },
+  });
+  const mcpTrackData = await readJson(mcpTrack);
+  assert.equal(mcpTrack.status, 200);
+  assert.equal(mcpTrackData.error.code, -32602, 'Private request tracking must remain unavailable without authentication.');
+
+  const mcpUnknownTool = await mcpCall({
+    jsonrpc: '2.0',
+    id: 7,
+    method: 'tools/call',
+    params: { name: 'tekvix_admin_delete_all', arguments: {} },
+  });
+  const mcpUnknownToolData = await readJson(mcpUnknownTool);
+  assert.equal(mcpUnknownTool.status, 200);
+  assert.equal(mcpUnknownToolData.error.code, -32602, 'Unknown MCP tool names should return a JSON-RPC invalid-params error.');
+
+  // Current 2026-07-28 MCP stateless discovery and HTTP metadata checks.
+  const mcpDiscover = await mcpModernCall({
+    jsonrpc: '2.0',
+    id: 'discover-1',
+    method: 'server/discover',
+    params: {},
+  });
+  const mcpDiscoverData = await readJson(mcpDiscover);
+  assert.equal(mcpDiscover.status, 200);
+  assert.deepEqual(mcpDiscoverData.result.supportedVersions, ['2026-07-28', '2025-03-26']);
+  assert.equal(mcpDiscoverData.result._meta['io.modelcontextprotocol/serverInfo'].name, 'tekvix-ai');
+
+  const modernList = await mcpModernCall({ jsonrpc: '2.0', id: 20, method: 'tools/list', params: {} });
+  const modernListData = await readJson(modernList);
+  assert.equal(modernList.status, 200);
+  assert.equal(modernListData.result.resultType, 'complete');
+  assert.equal(modernListData.result.cacheScope, 'public');
+  assert.ok(modernListData.result.ttlMs > 0);
+  assert.equal(modernListData.result.tools.length, 5);
+
+  const modernToolCall = await mcpModernCall({
+    jsonrpc: '2.0',
+    id: 21,
+    method: 'tools/call',
+    params: { name: 'tekvix_list_services', arguments: {} },
+  });
+  const modernToolCallData = await readJson(modernToolCall);
+  assert.equal(modernToolCall.status, 200);
+  assert.equal(modernToolCallData.result.resultType, 'complete');
+  assert.equal(modernToolCallData.result.structuredContent.services.length, 11);
+
+  const badVersionHeader = await worker.fetch(request('/mcp', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      accept: 'application/json, text/event-stream',
+      'MCP-Protocol-Version': '2026-07-28',
+      'Mcp-Method': 'tools/list',
+    },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 22,
+      method: 'tools/list',
+      params: { _meta: { 'io.modelcontextprotocol/protocolVersion': '2025-03-26' } },
+    }),
+  }), env);
+  assert.equal(badVersionHeader.status, 400);
+  assert.equal((await readJson(badVersionHeader)).error.code, -32020);
+
+  const badToolNameHeader = await worker.fetch(request('/mcp', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      accept: 'application/json, text/event-stream',
+      'MCP-Protocol-Version': '2026-07-28',
+      'Mcp-Method': 'tools/call',
+      'Mcp-Name': 'wrong_tool_name',
+    },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 23,
+      method: 'tools/call',
+      params: {
+        name: 'tekvix_list_services',
+        arguments: {},
+        _meta: { 'io.modelcontextprotocol/protocolVersion': '2026-07-28' },
+      },
+    }),
+  }), env);
+  assert.equal(badToolNameHeader.status, 400);
+  assert.equal((await readJson(badToolNameHeader)).error.code, -32020);
+
+  const forbiddenOrigin = await worker.fetch(request('/mcp', {
+    method: 'POST',
+    headers: {
+      origin: 'https://evil.example',
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 24, method: 'tools/list', params: {} }),
+  }), env);
+  assert.equal(forbiddenOrigin.status, 403);
+
+  const mcpGet = await worker.fetch(request('/mcp', { method: 'GET' }), env);
+  assert.equal(mcpGet.status, 405, 'MCP endpoint should use Streamable HTTP POST, not legacy GET/SSE.');
+
   const assetResponse = await worker.fetch(request('/'), env);
   assert.equal(assetResponse.status, 200);
   assert.ok((await assetResponse.text()).includes('static app'));
@@ -327,6 +588,96 @@ try {
   const unimplementedApi = await worker.fetch(request('/api/legacy-not-migrated', { method: 'GET' }), env);
   assert.equal(unimplementedApi.status, 404, 'Unimplemented API routes must not return the SPA HTML with status 200.');
   assert.equal((await readJson(unimplementedApi)).success, false);
+
+  // Standalone read-only MCP Worker intended for the dedicated /mcp route.
+  const standaloneRequest = (payload, extraHeaders = {}) => {
+    const params = payload.params || {};
+    const toolName = typeof params.name === 'string' ? params.name : undefined;
+    return new Request('https://tekvix-mcp.tekvixs-shop.workers.dev/mcp', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+        'MCP-Protocol-Version': '2026-07-28',
+        'Mcp-Method': payload.method,
+        ...(toolName ? { 'Mcp-Name': toolName } : {}),
+        ...extraHeaders,
+      },
+      body: JSON.stringify({
+        ...payload,
+        params: {
+          ...params,
+          _meta: {
+            'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+            'io.modelcontextprotocol/clientInfo': { name: 'tekvix-smoke-test', version: '1.0.0' },
+            'io.modelcontextprotocol/clientCapabilities': {},
+            ...(params._meta || {}),
+          },
+        },
+      }),
+    });
+  };
+
+  const standaloneHealth = await publicMcpWorker.fetch(new Request('https://tekvix-mcp.tekvixs-shop.workers.dev/health'));
+  const standaloneHealthData = await standaloneHealth.json();
+  assert.equal(standaloneHealth.status, 200);
+  assert.equal(standaloneHealthData.service, 'tekvix-ai');
+  assert.equal(standaloneHealthData.toolCount, 5);
+  const mountedHealth = await publicMcpWorker.fetch(new Request('https://tekvix.ir/mcp/health'));
+  assert.equal(mountedHealth.status, 200);
+  assert.equal((await mountedHealth.json()).ok, true);
+
+  const standaloneDiscover = await publicMcpWorker.fetch(standaloneRequest({
+    jsonrpc: '2.0', id: 100, method: 'server/discover', params: {},
+  }));
+  const standaloneDiscoverData = await standaloneDiscover.json();
+  assert.equal(standaloneDiscover.status, 200);
+  assert.equal(standaloneDiscoverData.result.resultType, 'complete');
+  assert.ok(standaloneDiscoverData.result.supportedVersions.includes('2026-07-28'));
+
+  const standaloneTools = await publicMcpWorker.fetch(standaloneRequest({
+    jsonrpc: '2.0', id: 101, method: 'tools/list', params: {},
+  }));
+  const standaloneToolsData = await standaloneTools.json();
+  assert.deepEqual(standaloneToolsData.result.tools.map((tool) => tool.name), [
+    'tekvix_open_page',
+    'tekvix_open_request_form',
+    'tekvix_open_tracking_form',
+    'tekvix_list_services',
+    'tekvix_get_service_details',
+  ]);
+
+  const standaloneOpenRequest = await publicMcpWorker.fetch(standaloneRequest({
+    jsonrpc: '2.0', id: 102, method: 'tools/call',
+    params: { name: 'tekvix_open_request_form', arguments: { serviceId: 'ai-video' } },
+  }));
+  const standaloneOpenRequestData = await standaloneOpenRequest.json();
+  assert.equal(standaloneOpenRequest.status, 200);
+  assert.equal(standaloneOpenRequestData.result.structuredContent.url, 'https://tekvix.ir/#services');
+  assert.equal(standaloneOpenRequestData.result.structuredContent.submitted, false);
+  assert.equal(standaloneOpenRequestData.result.structuredContent.generationStarted, false);
+
+  const standaloneOpenTracking = await publicMcpWorker.fetch(standaloneRequest({
+    jsonrpc: '2.0', id: 103, method: 'tools/call',
+    params: { name: 'tekvix_open_tracking_form', arguments: { requestId: orderId } },
+  }));
+  const standaloneOpenTrackingData = await standaloneOpenTracking.json();
+  assert.equal(standaloneOpenTrackingData.result.structuredContent.requestId, orderId);
+
+  const standalonePrivateTool = await publicMcpWorker.fetch(standaloneRequest({
+    jsonrpc: '2.0', id: 104, method: 'tools/call',
+    params: { name: 'tekvix_submit_request', arguments: {} },
+  }));
+  assert.equal((await standalonePrivateTool.json()).error.code, -32602);
+
+  const standaloneBadOrigin = await publicMcpWorker.fetch(standaloneRequest(
+    { jsonrpc: '2.0', id: 105, method: 'tools/list', params: {} },
+    { origin: 'https://evil.example' },
+  ));
+  assert.equal(standaloneBadOrigin.status, 403);
+
+  const standaloneGet = await publicMcpWorker.fetch(new Request('https://tekvix-mcp.tekvixs-shop.workers.dev/mcp'));
+  assert.equal(standaloneGet.status, 405);
 
   console.log('✅ Cloudflare Worker API smoke tests passed (Supabase + Telegram mocked).');
 } finally {

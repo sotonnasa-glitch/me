@@ -29,7 +29,7 @@ import { TekvixAiAssistant } from './components/common/TekvixAiAssistant';
 import { UniversalBackButton } from './components/common/UniversalBackButton';
 
 function MainWebsite() {
-  const { sectionsConfig, newOrdersCount, currentUser, navigateToSection, isAdminAuthenticated } = useSiteData();
+  const { sectionsConfig, services, newOrdersCount, currentUser, navigateToSection, isAdminAuthenticated } = useSiteData();
   const isAIToolsPage = window.location.pathname.replace(/\/+$/, '') === '/tools';
   const [isAdminOpen, setIsAdminOpen] = useState(false);
   const [isAdminAuthOpen, setIsAdminAuthOpen] = useState(false);
@@ -39,6 +39,40 @@ function MainWebsite() {
   const [isGoogleAuthOpen, setIsGoogleAuthOpen] = useState(false);
   const [selectedServiceForOrder, setSelectedServiceForOrder] = useState<string | undefined>(undefined);
   const [showScrollTop, setShowScrollTop] = useState(false);
+
+  // Safe deep links used by the public TEKVIX MCP connector. These only open
+  // a form; they never submit a request or trigger generation.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const action = url.searchParams.get('tekvixAction');
+    if (!action || (url.pathname !== '/' && url.pathname !== '/index.html')) return;
+
+    if (action === 'openRequest') {
+      const requestedServiceId = url.searchParams.get('serviceId') || '';
+      const service = services.find((item) =>
+        item.id === requestedServiceId &&
+        item.active !== false &&
+        item.availabilityStatus !== 'unavailable'
+      );
+      if (!service) return;
+      setSelectedServiceForOrder(service.id);
+      setIsOrderModalOpen(true);
+      url.searchParams.delete('tekvixAction');
+      url.searchParams.delete('serviceId');
+      window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+      return;
+    }
+
+    if (action === 'trackRequest') {
+      const requestId = (url.searchParams.get('requestId') || '').toUpperCase();
+      if (!/^ORD-\d{4,20}(?:-(?:\d{1,6}|[A-F0-9]{32}))?$/.test(requestId)) return;
+      setTrackingInitialQuery(requestId);
+      setIsOrderTrackingOpen(true);
+      url.searchParams.delete('tekvixAction');
+      url.searchParams.delete('requestId');
+      window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+    }
+  }, [services]);
 
   const handleOpenOrderTracking = (query?: string) => {
     setTrackingInitialQuery(query || '');

@@ -1,0 +1,41 @@
+# TEKVIX
+
+> تکویکس (TEKVIX) وب‌سایتی فارسی برای معرفی خدمات دیجیتال و ابزارهای هوش مصنوعی است.
+
+## صفحات عمومی
+
+- [صفحه اصلی](https://tekvix.ir/)
+- [فهرست ابزارهای هوش مصنوعی](https://tekvix.ir/tools)
+- [راهنمای اتصال دستیارهای هوش مصنوعی](https://tekvix.ir/claude-connector.html)
+- [سیاست حریم خصوصی](https://tekvix.ir/privacy-policy.html)
+
+## موضوعات و خدمات
+
+- طراحی و توسعه وب‌سایت
+- تولید تصویر و ویدیو
+- تولید موسیقی و صداگذاری
+- تولید محتوا و خدمات دیجیتال
+- ساخت و راه‌اندازی ربات تلگرام
+- معرفی و دسته‌بندی ابزارهای هوش مصنوعی
+
+## ارتباط
+
+- کانال/راه ارتباطی تلگرام: https://t.me/Lawat_kar
+
+## نکته درباره درخواست‌ها
+
+اطلاعات عمومی صفحات برای مطالعه و مرور در دسترس است. ثبت سفارش، ارسال فرم یا هر اقدام تغییردهنده باید فقط پس از درخواست روشن کاربر انجام شود و نتیجه باید از پیام تأیید خود وب‌سایت بررسی شود.
+
+## Public navigation actions
+
+- AI assistants can request a public page link, open the services page and click the chosen service's request button, or open the homepage and click the tracking button through the public MCP connector.
+- These navigation actions only open website pages and prefill non-secret fields. They do not submit forms, retrieve private order data, authorize a customer, make payments, or start generation.
+
+## Remote MCP connection
+
+- Endpoint: https://tekvix.ir/mcp
+- Transport: Streamable HTTP
+- Current protocol: 2026-07-28
+- Legacy compatibility: 2025-03-26
+- The MCP server is a dedicated public read-only/navigation Worker routed only for /mcp. The root website Worker remains separate.
+- A browser-capable MCP client can open public pages and click existing public website controls. The MCP server does not itself control the client's browser window.

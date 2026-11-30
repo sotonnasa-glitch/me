@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Official setup and usage documentation for the TEKVIX connector for Claude.">
+  <meta name="robots" content="index,follow">
+  <title>TEKVIX Connector for Claude — Documentation</title>
+  <style>
+    :root{color-scheme:dark;--bg:#090717;--panel:#120e25;--line:#30264b;--text:#f4f0ff;--muted:#b9afce;--accent:#b794ff;--cyan:#6ee7f9}
+    *{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 15% 0%,#24124d 0,transparent 35%),var(--bg);color:var(--text);font:16px/1.7 system-ui,-apple-system,Segoe UI,sans-serif}
+    main{max-width:900px;margin:0 auto;padding:52px 22px 80px}.eyebrow{color:var(--cyan);font-size:13px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
+    h1{font-size:clamp(34px,6vw,56px);line-height:1.12;margin:12px 0 16px}h2{font-size:22px;margin:0 0 10px}p,li{color:var(--muted)}
+    .lead{font-size:18px;max-width:720px}.card{background:linear-gradient(145deg,#17112e,#0f0b20);border:1px solid var(--line);border-radius:20px;padding:24px;margin:22px 0}
+    .pill{display:inline-flex;border:1px solid #3c3060;border-radius:999px;padding:4px 11px;color:var(--accent);font-size:12px;font-weight:700}
+    code{color:#d9c9ff;background:#21183a;padding:3px 7px;border-radius:6px;overflow-wrap:anywhere}
+    a{color:var(--cyan)}ul{padding-left:22px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+    .tool{border:1px solid var(--line);border-radius:14px;padding:16px;background:#100c20}.tool strong{display:block;color:var(--text)}
+    footer{border-top:1px solid var(--line);margin-top:42px;padding-top:20px;color:var(--muted);font-size:13px}
+  </style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">TEKVIX · Claude Connector</div>
+  <h1>Discover AI and digital services with TEKVIX</h1>
+  <p class="lead">TEKVIX is a Persian-first AI and digital services platform. The public connector is designed to help people explore the service catalogue from Claude.</p>
+  <p><span class="pill">Read-only public catalogue</span></p>
+  <section class="card">
+    <h2>MCP connection endpoint</h2>
+    <p>For remote MCP clients, use the following endpoint:</p>
+    <p><code>https://tekvix.ir/mcp</code></p>
+    <p>Transport: Streamable HTTP · Current protocol: <code>2026-07-28</code> · Legacy compatibility: <code>2025-03-26</code></p>
+    <p>The MCP endpoint runs as a dedicated Worker on the <code>/mcp</code> route. The main website Worker and its other routes remain separate.</p>
+  </section>
+
+  <section class="card">
+    <h2>What the connector can do</h2>
+    <p>The current public version exposes two read-only catalogue tools and three safe navigation tools. Navigation tools can open public pages and guide a browser agent to click a service's request button or the tracking button. They do not submit forms, access private accounts, return private order data, or start generation.</p>
+    <div class="grid">
+      <div class="tool"><strong><code>tekvix_list_services</code></strong><span>Lists public TEKVIX services and short descriptions.</span></div>
+      <div class="tool"><strong><code>tekvix_get_service_details</code></strong><span>Returns public details for one service ID.</span></div>
+      <div class="tool"><strong><code>tekvix_open_page</code></strong><span>Returns an approved public page link for the user's browser.</span></div>
+      <div class="tool"><strong><code>tekvix_open_request_form</code></strong><span>Opens the services page and tells a browser-capable agent which service card and request button to click. It never submits the form.</span></div>
+      <div class="tool"><strong><code>tekvix_open_tracking_form</code></strong><span>Opens the homepage and guides a browser-capable agent to click the tracking button and enter the supplied code.</span></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Service areas</h2>
+    <ul>
+      <li>AI video and promotional content</li>
+      <li>AI image creation and graphic design</li>
+      <li>AI music, voice-over, and dubbing</li>
+      <li>Website design and development</li>
+      <li>Telegram bots and business automation</li>
+      <li>Custom AI solutions and content services</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>How to connect</h2>
+    <p>When TEKVIX is approved and published in the Claude Connectors Directory:</p>
+    <ol>
+      <li>Open Claude and browse the Connectors Directory.</li>
+      <li>Search for <strong>TEKVIX</strong>.</li>
+      <li>Open the TEKVIX listing, review its capabilities, and choose Connect.</li>
+      <li>Use Claude to ask for the public service catalogue or details about a service.</li>
+    </ol>
+    <p>Directory availability is controlled by Anthropic and may vary by account, organization policy, or product rollout.</p>
+  </section>
+
+  <section class="card">
+    <h2>Security and privacy</h2>
+    <p>The current public connector returns public catalogue information and safe navigation instructions. A client with browser-control capability can open the returned page and click the public service or tracking controls. The MCP server itself does not control the browser window. It does not submit customer requests, return private order data, access private accounts, or start generation. Private actions remain withheld until secure OAuth authentication and TEKVIX owner-approved access controls have been implemented and tested.</p>
+    <p>Read the <a href="/privacy-policy.html">TEKVIX Connector Privacy Policy</a>.</p>
+  </section>
+
+  <section class="card">
+    <h2>Support</h2>
+    <p>For questions about TEKVIX services or this connector, contact the TEKVIX team through <a href="https://t.me/Lawat_kar" rel="noopener noreferrer">the official Telegram contact</a> or the <a href="/">TEKVIX website</a>.</p>
+  </section>
+  <footer>TEKVIX · Connector documentation · Last updated: 30 November 2026</footer>
+</main>
+</body>
+</html>
