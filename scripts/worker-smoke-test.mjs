@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 
 const workerModule = await import('../src/worker.ts');
 const worker = workerModule.default;
+const publicMcpWorker = (await import('../src/mcp-public-worker.js')).default;
 const dbOrders = new Map();
 const analyticsRows = [];
 const cmsContent = new Map();
@@ -587,6 +588,93 @@ try {
   const unimplementedApi = await worker.fetch(request('/api/legacy-not-migrated', { method: 'GET' }), env);
   assert.equal(unimplementedApi.status, 404, 'Unimplemented API routes must not return the SPA HTML with status 200.');
   assert.equal((await readJson(unimplementedApi)).success, false);
+
+  // Standalone read-only MCP Worker intended for the dedicated /mcp route.
+  const standaloneRequest = (payload, extraHeaders = {}) => {
+    const params = payload.params || {};
+    const toolName = typeof params.name === 'string' ? params.name : undefined;
+    return new Request('https://tekvix-mcp.tekvixs-shop.workers.dev/mcp', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+        'MCP-Protocol-Version': '2026-07-28',
+        'Mcp-Method': payload.method,
+        ...(toolName ? { 'Mcp-Name': toolName } : {}),
+        ...extraHeaders,
+      },
+      body: JSON.stringify({
+        ...payload,
+        params: {
+          ...params,
+          _meta: {
+            'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+            'io.modelcontextprotocol/clientInfo': { name: 'tekvix-smoke-test', version: '1.0.0' },
+            'io.modelcontextprotocol/clientCapabilities': {},
+            ...(params._meta || {}),
+          },
+        },
+      }),
+    });
+  };
+
+  const standaloneHealth = await publicMcpWorker.fetch(new Request('https://tekvix-mcp.tekvixs-shop.workers.dev/health'));
+  const standaloneHealthData = await standaloneHealth.json();
+  assert.equal(standaloneHealth.status, 200);
+  assert.equal(standaloneHealthData.service, 'tekvix-ai');
+  assert.equal(standaloneHealthData.toolCount, 5);
+
+  const standaloneDiscover = await publicMcpWorker.fetch(standaloneRequest({
+    jsonrpc: '2.0', id: 100, method: 'server/discover', params: {},
+  }));
+  const standaloneDiscoverData = await standaloneDiscover.json();
+  assert.equal(standaloneDiscover.status, 200);
+  assert.equal(standaloneDiscoverData.result.resultType, 'complete');
+  assert.ok(standaloneDiscoverData.result.supportedVersions.includes('2026-07-28'));
+
+  const standaloneTools = await publicMcpWorker.fetch(standaloneRequest({
+    jsonrpc: '2.0', id: 101, method: 'tools/list', params: {},
+  }));
+  const standaloneToolsData = await standaloneTools.json();
+  assert.deepEqual(standaloneToolsData.result.tools.map((tool) => tool.name), [
+    'tekvix_open_page',
+    'tekvix_open_request_form',
+    'tekvix_open_tracking_form',
+    'tekvix_list_services',
+    'tekvix_get_service_details',
+  ]);
+
+  const standaloneOpenRequest = await publicMcpWorker.fetch(standaloneRequest({
+    jsonrpc: '2.0', id: 102, method: 'tools/call',
+    params: { name: 'tekvix_open_request_form', arguments: { serviceId: 'ai-video' } },
+  }));
+  const standaloneOpenRequestData = await standaloneOpenRequest.json();
+  assert.equal(standaloneOpenRequest.status, 200);
+  assert.equal(standaloneOpenRequestData.result.structuredContent.url, 'https://tekvix.ir/#services');
+  assert.equal(standaloneOpenRequestData.result.structuredContent.submitted, false);
+  assert.equal(standaloneOpenRequestData.result.structuredContent.generationStarted, false);
+
+  const standaloneOpenTracking = await publicMcpWorker.fetch(standaloneRequest({
+    jsonrpc: '2.0', id: 103, method: 'tools/call',
+    params: { name: 'tekvix_open_tracking_form', arguments: { requestId: orderId } },
+  }));
+  const standaloneOpenTrackingData = await standaloneOpenTracking.json();
+  assert.equal(standaloneOpenTrackingData.result.structuredContent.requestId, orderId);
+
+  const standalonePrivateTool = await publicMcpWorker.fetch(standaloneRequest({
+    jsonrpc: '2.0', id: 104, method: 'tools/call',
+    params: { name: 'tekvix_submit_request', arguments: {} },
+  }));
+  assert.equal((await standalonePrivateTool.json()).error.code, -32602);
+
+  const standaloneBadOrigin = await publicMcpWorker.fetch(standaloneRequest(
+    { jsonrpc: '2.0', id: 105, method: 'tools/list', params: {} },
+    { origin: 'https://evil.example' },
+  ));
+  assert.equal(standaloneBadOrigin.status, 403);
+
+  const standaloneGet = await publicMcpWorker.fetch(new Request('https://tekvix-mcp.tekvixs-shop.workers.dev/mcp'));
+  assert.equal(standaloneGet.status, 405);
 
   console.log('✅ Cloudflare Worker API smoke tests passed (Supabase + Telegram mocked).');
 } finally {
