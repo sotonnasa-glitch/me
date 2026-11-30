@@ -30,3 +30,12 @@
 
 - AI assistants can request a public page link, open the services page and click the chosen service's request button, or open the homepage and click the tracking button through the public MCP connector.
 - These navigation actions only open website pages and prefill non-secret fields. They do not submit forms, retrieve private order data, authorize a customer, make payments, or start generation.
+
+## Remote MCP connection
+
+- Endpoint: https://tekvix.ir/mcp
+- Transport: Streamable HTTP
+- Current protocol: 2026-07-28
+- Legacy compatibility: 2025-03-26
+- The MCP server is a dedicated public read-only/navigation Worker routed only for /mcp. The root website Worker remains separate.
+- A browser-capable MCP client can open public pages and click existing public website controls. The MCP server does not itself control the client's browser window.
