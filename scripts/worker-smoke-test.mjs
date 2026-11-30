@@ -623,6 +623,9 @@ try {
   assert.equal(standaloneHealth.status, 200);
   assert.equal(standaloneHealthData.service, 'tekvix-ai');
   assert.equal(standaloneHealthData.toolCount, 5);
+  const mountedHealth = await publicMcpWorker.fetch(new Request('https://tekvix.ir/mcp/health'));
+  assert.equal(mountedHealth.status, 200);
+  assert.equal((await mountedHealth.json()).ok, true);
 
   const standaloneDiscover = await publicMcpWorker.fetch(standaloneRequest({
     jsonrpc: '2.0', id: 100, method: 'server/discover', params: {},
